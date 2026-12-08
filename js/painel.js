@@ -1,0 +1,251 @@
+/*
+  PRII DOCES — Painel separado (DEMONSTRAÇÃO).
+  ATENÇÃO: dados guardados SOMENTE no localStorage do navegador.
+  Não usa Firebase, não faz login, não publica preços para o cardápio real.
+  A futura integração deverá substituir loadState()/persist() por Firebase
+  Authentication + Firestore com regras de acesso por usuário autorizado.
+*/
+(() => {
+  'use strict';
+  const STORAGE_KEY = 'prii-doces-painel-demo-v1';
+  const defaults = (window.PRII_PRODUTOS_INICIAIS || []).map(p => ({...p}));
+  const $ = (selector) => document.querySelector(selector);
+  const money = (number) => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(number);
+  const num = (value) => {
+    let raw = String(value ?? '').replace(/\s/g,'').replace(/R\$/gi,'');
+    if (!raw.trim()) return NaN;
+    if (raw.includes(',')) raw = raw.replace(/\./g,'').replace(',','.');
+    else if (/^\d+\.\d{3}$/.test(raw)) raw=raw.replace('.','');
+    const result = Number(raw);
+    return Number.isFinite(result) && result >= 0 && result <= 99999.99 ? Math.round(result*100)/100 : NaN;
+  };
+  const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const srcSafe = (value) => {
+    const text = String(value || '').trim();
+    if (/^assets\/produtos\/[a-zA-Z0-9._-]+$/.test(text)) return text;
+    if (/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(text) && text.length < 280000) return text;
+    return '';
+  };
+  const imageHTML = (product, className) => srcSafe(product.image)
+    ? `<img class="${className}" src="${srcSafe(product.image)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+    : `<div class="${className} product-placeholder" aria-hidden="true">🍰</div>`;
+  const initial = () => ({products:defaults.map(p=>({...p})),storeOpen:true});
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (!saved || !Array.isArray(saved.products) || typeof saved.storeOpen !== 'boolean') return initial();
+      const items = saved.products.filter(p=>p && typeof p.id==='string' && typeof p.name==='string' && p.name.length <= 70 && Number.isFinite(p.price) && p.price >= 0 && p.price<=99999.99).slice(0,300);
+      return {products:items, storeOpen:saved.storeOpen};
+    } catch(err) { return initial(); }
+  }
+  let state = loadState();
+  let activeFilter = 'Todos';
+  let editId = null;
+  let quickId = null;
+  let deletingId = null;
+  let pendingImage = '';
+  let currentFocus = null;
+  let toastTimer;
+
+  function notify(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>toast.classList.remove('visible'),3600);
+  }
+  function commit(next, success) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      state = next;
+      render();
+      if (success) notify(success);
+      return true;
+    } catch(error) {
+      notify('Não foi possível guardar os dados neste navegador. Tente uma foto menor.');
+      return false;
+    }
+  }
+  function find(id) { return state.products.find(p=>p.id===id); }
+  function renderShop() {
+    $('#shop-state-text').textContent = state.storeOpen ? 'Aberta para pedidos' : 'Fechada para pedidos';
+    $('#shop-state').classList.toggle('is-closed',!state.storeOpen);
+    $('#shop-help').textContent = state.storeOpen ? 'Seus clientes podem fazer pedidos normalmente.' : 'No futuro, o cardápio avisará que a loja está fechada.';
+    $('#shop-toggle').textContent = state.storeOpen ? 'Fechar loja' : 'Abrir loja';
+    $('#count-all').textContent = state.products.length;
+    $('#count-available').textContent = state.products.filter(p=>!p.soldOut && !p.hidden).length;
+    $('#count-sold').textContent = state.products.filter(p=>p.soldOut).length;
+  }
+  function renderProducts() {
+    const term = ($('#search-input').value||'').trim().toLocaleLowerCase('pt-BR');
+    const items = state.products.filter(p => {
+      if (term && !p.name.toLocaleLowerCase('pt-BR').includes(term)) return false;
+      if (activeFilter === 'Disponíveis' && (p.soldOut||p.hidden)) return false;
+      if (activeFilter === 'Esgotados' && !p.soldOut) return false;
+      return true;
+    });
+    $('#products-list').innerHTML = items.map(p=>`
+      <article class="product-card" data-id="${escapeHTML(p.id)}">
+        ${imageHTML(p,'product-image')}
+        <div class="product-main">
+          <h3>${escapeHTML(p.name)}</h3>
+          <p class="product-kind">${escapeHTML(p.category||'Outros')}</p>
+          <strong class="product-price">${money(p.price)}</strong>
+          <div class="product-buttons">
+            <button type="button" class="product-edit" data-action="price" data-id="${escapeHTML(p.id)}">Alterar preço</button>
+            <button type="button" class="product-more" data-action="edit" data-id="${escapeHTML(p.id)}">Editar</button>
+            <button type="button" class="status-action" data-action="soldout" data-id="${escapeHTML(p.id)}">${p.soldOut?'Voltar a vender':'Marcar esgotado'}</button>
+          </div>
+          ${(p.soldOut||p.hidden)?`<div class="product-badges">${p.soldOut?'<span class="product-badge">Esgotado</span>':''}${p.hidden?'<span class="product-badge hidden-product">Oculto</span>':''}</div>`:''}
+        </div>
+      </article>`).join('');
+    $('#empty-state').hidden = items.length>0;
+  }
+  function render() { renderShop(); renderProducts(); }
+  function showModal(dialog) {
+    currentFocus = document.activeElement;
+    dialog.showModal();
+  }
+  function closeModal(dialog) {
+    if (dialog.open) dialog.close();
+    if(currentFocus?.focus) currentFocus.focus();
+  }
+  function showError(id, message) { const el=$(id); el.hidden=!message; el.textContent=message||''; }
+  function quickEdit(id) {
+    const product=find(id); if(!product)return;
+    quickId=id;
+    $('#quick-product').innerHTML=`${imageHTML(product,'quick-product-image')}<div><strong>${escapeHTML(product.name)}</strong><small>Preço atual: ${money(product.price)}</small></div>`;
+    $('#quick-price').value=product.price.toFixed(2).replace('.',',');
+    showError('#price-error','');
+    showModal($('#price-modal'));
+    $('#quick-price').focus(); $('#quick-price').select();
+  }
+  function newOrEdit(id) {
+    editId=id;
+    const product=id?find(id):null;
+    if(id && !product) return;
+    pendingImage=product?.image||'';
+    $('#editor-title').textContent=product?'Editar produto':'Adicionar produto';
+    $('#field-name').value=product?.name||'';
+    $('#field-price').value=product?product.price.toFixed(2).replace('.',','):'';
+    const category = product?.category || 'Sobremesas';
+    $('#field-category').value=[...$('#field-category').options].some(o=>o.value===category)?category:'Outros';
+    $('#field-description').value=product?.description||'';
+    $('#field-file').value='';
+    $('#image-preview').innerHTML=srcSafe(pendingImage)?`<img alt="Prévia da foto" src="${srcSafe(pendingImage)}">`:'🍰';
+    showError('#form-error','');
+    const deleteButton = $('#editor-delete');
+    if (deleteButton) deleteButton.hidden = !id;
+    showModal($('#editor-modal'));
+  }
+  function setSoldout(id) {
+    const products=state.products.map(p=>p.id===id?{...p,soldOut:!p.soldOut}:p);
+    commit({...state,products},find(id)?.soldOut?'Produto disponível novamente!':'Produto marcado como esgotado!');
+  }
+  function askDelete(id) {
+    const product=find(id); if(!product)return;
+    deletingId=id;
+    $('#confirm-message').textContent=`Você quer excluir “${product.name}” do seu cadastro de teste?`;
+    showModal($('#confirm-modal'));
+  }
+  function readImage(file) {
+    return new Promise((resolve,reject)=>{
+      if(!/^image\/(png|jpeg|webp)$/.test(file.type)) return reject(Error('Escolha uma imagem JPG, PNG ou WebP.'));
+      if(file.size>10*1024*1024) return reject(Error('A foto é muito grande. Escolha uma com até 10 MB.'));
+      const reader=new FileReader();
+      reader.onerror=()=>reject(Error('Não foi possível abrir a foto.'));
+      reader.onload=()=>{
+        const image=new Image();
+        image.onerror=()=>reject(Error('Não foi possível ler a imagem.'));
+        image.onload=()=>{
+          const max=600, scale=Math.min(1,max/Math.max(image.width,image.height));
+          const canvas=document.createElement('canvas');
+          canvas.width=Math.max(1,Math.round(image.width*scale));
+          canvas.height=Math.max(1,Math.round(image.height*scale));
+          const ctx=canvas.getContext('2d');
+          ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(image,0,0,canvas.width,canvas.height);
+          const data=canvas.toDataURL('image/jpeg',.67);
+          if(data.length>270000) reject(Error('Esta foto ainda é muito grande; escolha uma menor.'));
+          else resolve(data);
+        };
+        image.src=reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  document.addEventListener('click',(event)=>{
+    const button=event.target.closest('button');
+    if(!button) return;
+    if(button.hasAttribute('data-close')) {closeModal(button.closest('dialog'));return;}
+    if(button.id==='btn-new-top'||button.id==='btn-new-inline'){newOrEdit(null);return;}
+    if(button.id==='clear-filters'){activeFilter='Todos';$('#search-input').value='';document.querySelectorAll('.filter').forEach(n=>n.classList.toggle('active',n.dataset.filter===activeFilter));render();return;}
+    if(button.classList.contains('filter')){activeFilter=button.dataset.filter;document.querySelectorAll('.filter').forEach(n=>n.classList.toggle('active',n===button));renderProducts();return;}
+    if(button.id==='shop-toggle'){commit({...state,storeOpen:!state.storeOpen},state.storeOpen?'Loja fechada na demonstração.':'Loja aberta na demonstração.');return;}
+    const action=button.dataset.action,id=button.dataset.id;
+    if(action==='price') quickEdit(id);
+    if(action==='edit') newOrEdit(id);
+    if(action==='soldout')setSoldout(id);
+    if(action==='delete')askDelete(id);
+    if(button.id==='reset-demo') {
+      if(window.confirm('Voltar à lista original? Isso apaga suas alterações de teste neste navegador.')) commit(initial(),'Demonstração reiniciada!');
+    }
+    if(button.id==='export-json') {
+      const data=JSON.stringify(state,null,2),blob=new Blob([data],{type:'application/json'});
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download='prii-doces-produtos-demo.json';document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),500);
+      notify('Cópia dos produtos salva!');
+    }
+  });
+  $('#search-input').addEventListener('input',renderProducts);
+  $('#price-form').addEventListener('submit',event=>{
+    event.preventDefault(); const price=num($('#quick-price').value);
+    if(!Number.isFinite(price)){showError('#price-error','Digite um preço válido, como 12,00.');return;}
+    const products=state.products.map(p=>p.id===quickId?{...p,price}:p);
+    if(commit({...state,products},'Preço salvo nesta demonstração!'))closeModal($('#price-modal'));
+  });
+  $('#field-file').addEventListener('change',async(event)=>{
+    const file=event.target.files?.[0];
+    if(!file)return;
+    showError('#form-error','');
+    try {
+      pendingImage=await readImage(file);
+      $('#image-preview').innerHTML=`<img alt="Prévia da foto" src="${pendingImage}">`;
+    } catch(error){showError('#form-error',error.message||'Foto inválida.');event.target.value='';}
+  });
+  $('#editor-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const name=$('#field-name').value.trim(),price=num($('#field-price').value);
+    if(!name || name.length>70){showError('#form-error','Digite o nome do produto.');$('#field-name').focus();return;}
+    if(!Number.isFinite(price)){showError('#form-error','Digite um preço válido, como 12,00.');$('#field-price').focus();return;}
+    const product={id:editId || `novo-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,name,showName:true,category:$('#field-category').value||'Outros',price,description:$('#field-description').value.trim(),image:srcSafe(pendingImage),soldOut:editId?!!find(editId)?.soldOut:false,hidden:editId?!!find(editId)?.hidden:false};
+    const products=editId?state.products.map(p=>p.id===editId?product:p):[product,...state.products];
+    if(commit({...state,products},editId?'Produto atualizado nesta demonstração!':'Novo produto cadastrado nesta demonstração!')) closeModal($('#editor-modal'));
+  });
+  $('#confirm-cancel').addEventListener('click',()=>closeModal($('#confirm-modal')));
+  $('#confirm-delete').addEventListener('click',()=>{
+    if(!deletingId)return;
+    const products=state.products.filter(p=>p.id!==deletingId);
+    if(commit({...state,products},'Produto excluído da demonstração.'))closeModal($('#confirm-modal'));
+    deletingId=null;
+  });
+  for(const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click',event=>{
+    if(event.target===dialog)closeModal(dialog);
+  });
+  document.querySelectorAll('.mobile-nav a').forEach(a=>a.addEventListener('click',()=>{
+    document.querySelectorAll('.mobile-nav a').forEach(n=>n.classList.toggle('current',n===a));
+  }));
+  // Excluir com segurança fica dentro do formulário de edição, não na lista principal.
+  const deleteButton=document.createElement('button');
+  deleteButton.type='button';deleteButton.textContent='Excluir este produto';deleteButton.className='delete-in-editor';deleteButton.id='editor-delete';
+  deleteButton.style.cssText='border:none;background:transparent;text-decoration:underline;color:#ab596b;font-size:12px;display:block;margin:4px auto 0;';
+  deleteButton.addEventListener('click',()=>{
+    if(!editId)return;
+    const id=editId;
+    closeModal($('#editor-modal'));
+    askDelete(id);
+  });
+  $('#form-error').after(deleteButton);
+  render();
+})();

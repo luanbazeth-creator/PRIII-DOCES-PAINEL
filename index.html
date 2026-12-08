@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#fbf1f3">
+  <meta name="description" content="Demonstração do painel da PRII DOCES para gerenciar produtos, preços e disponibilidade.">
+  <title>Painel da Pri • PRII DOCES (demonstração)</title>
+  <link rel="stylesheet" href="css/painel.css?v=1">
+  <script src="js/produtos-iniciais.js" defer></script>
+  <script src="js/painel.js?v=1" defer></script>
+</head>
+<body>
+  <div class="app-shell" id="inicio">
+    <header class="topbar">
+      <a class="identity" href="#inicio" aria-label="Início do painel PRII DOCES">
+        <span class="identity-logo"><img src="assets/logo-prii-doces.png" alt="Logo PRII DOCES"></span>
+        <span class="identity-copy"><strong>PRII DOCES</strong><small>Área da confeiteira</small></span>
+      </a>
+      <span class="demo-pill"><span class="demo-dot"></span> Demonstração</span>
+    </header>
+
+    <main class="page-body">
+      <section class="welcome" aria-labelledby="welcome-title">
+        <div class="welcome-art" aria-hidden="true">✦</div>
+        <div class="welcome-copy">
+          <p class="eyebrow">SEU CANTINHO DE ORGANIZAÇÃO</p>
+          <h1 id="welcome-title">Olá, Pri! <span aria-hidden="true">💗</span></h1>
+          <p>Cuide do seu cardápio com carinho e sem complicação.</p>
+          <button type="button" class="primary-action" id="btn-new-top">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Adicionar novo produto
+          </button>
+        </div>
+      </section>
+
+      <div class="demo-info" role="note">
+        <span class="info-icon" aria-hidden="true">i</span>
+        <span><strong>Versão de teste:</strong> você pode mexer à vontade. As alterações ficam somente neste navegador e <strong>não mudam o site dos clientes</strong>.</span>
+      </div>
+
+      <div class="dashboard-grid">
+        <aside class="side-column" aria-label="Resumo da loja">
+          <section class="shop-card" aria-labelledby="shop-title">
+            <div class="section-line">
+              <div><p class="mini-label">CONTROLE DA LOJA</p><h2 id="shop-title">Como está a loja?</h2></div>
+              <span class="shop-illustration" aria-hidden="true">🏠</span>
+            </div>
+            <div class="shop-state" id="shop-state"><span class="state-dot"></span><span id="shop-state-text">Aberta para pedidos</span></div>
+            <p class="shop-help" id="shop-help">Seus clientes podem fazer pedidos normalmente.</p>
+            <button type="button" class="shop-toggle" id="shop-toggle">Fechar loja</button>
+            <p class="small-muted">Essa opção é apenas uma simulação por enquanto.</p>
+          </section>
+
+          <section class="numbers-card" aria-label="Resumo de produtos">
+            <p class="mini-label">RESUMO DO SEU CARDÁPIO</p>
+            <div class="numbers-row">
+              <div><strong id="count-all">15</strong><span>Produtos</span></div>
+              <div><strong id="count-available">15</strong><span>À venda</span></div>
+              <div><strong id="count-sold">0</strong><span>Esgotados</span></div>
+            </div>
+          </section>
+          <section class="tip-card"><span aria-hidden="true">💡</span><p><strong>Dica da Pri</strong> Clique em <b>Alterar preço</b> no doce que você quiser. É rapidinho!</p></section>
+        </aside>
+
+        <section class="catalog" id="produtos" aria-labelledby="catalog-title">
+          <div class="catalog-head">
+            <div><p class="mini-label">SEU CARDÁPIO</p><h2 id="catalog-title">Meus produtos <span aria-hidden="true">🍓</span></h2><p>Escolha um doce para editar.</p></div>
+            <button type="button" class="add-inline" id="btn-new-inline" title="Adicionar produto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Novo</span></button>
+          </div>
+          <label class="search-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><span class="sr-only">Buscar produto</span><input type="search" id="search-input" placeholder="Buscar doce pelo nome..." autocomplete="off"></label>
+          <div class="filter-tabs" id="filter-tabs" aria-label="Filtrar produtos">
+            <button type="button" class="filter active" data-filter="Todos">Todos</button>
+            <button type="button" class="filter" data-filter="Disponíveis">Disponíveis</button>
+            <button type="button" class="filter" data-filter="Esgotados">Esgotados</button>
+          </div>
+          <div class="products-grid" id="products-list" aria-live="polite"></div>
+          <div class="empty-state" id="empty-state" hidden><span>🔎</span><strong>Nenhum doce encontrado</strong><p>Tente outro nome ou veja todos os produtos.</p><button type="button" class="plain-button" id="clear-filters">Ver todos</button></div>
+        </section>
+      </div>
+
+      <section class="help-section" id="ajuda" aria-labelledby="help-title">
+        <div><p class="mini-label">SEM COMPLICAÇÃO</p><h2 id="help-title">Como usar o painel?</h2><p>Você só precisa de três passos:</p></div>
+        <div class="help-steps">
+          <div><span>1</span><p><strong>Escolha um doce</strong><small>Encontre pelo nome ou pela foto.</small></p></div>
+          <div><span>2</span><p><strong>Clique em editar</strong><small>Troque o preço, o nome ou a foto.</small></p></div>
+          <div><span>3</span><p><strong>Salve e pronto!</strong><small>Depois de conectar o Firebase, o site dos clientes será atualizado.</small></p></div>
+        </div>
+        <details class="advanced-tools"><summary>Opções de teste <span aria-hidden="true">⌄</span></summary>
+          <p>Essas opções são só para experimentar ou guardar uma cópia do que você cadastrou nesta demonstração.</p>
+          <div class="advanced-buttons"><button type="button" id="export-json">Baixar meus produtos de teste</button><button type="button" id="reset-demo">Voltar aos produtos originais</button></div>
+        </details>
+      </section>
+      <footer class="footer">Feito para a PRII DOCES <span aria-hidden="true">♥</span> <span>•</span> Painel de demonstração</footer>
+    </main>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Navegação do painel">
+    <a href="#inicio" data-nav="inicio" class="current"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></a>
+    <a href="#produtos" data-nav="produtos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 5V3M15 5V3"/></svg><span>Produtos</span></a>
+    <a href="#ajuda" data-nav="ajuda"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9.6a2.6 2.6 0 1 1 3.6 2.5c-1.2.5-1.3 1.2-1.3 2.1M12 17.5v.2"/></svg><span>Ajuda</span></a>
+  </nav>
+
+  <dialog class="modal quick-modal" id="price-modal" aria-labelledby="price-modal-title">
+    <form id="price-form" novalidate>
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-heading"><div><p class="mini-label">RÁPIDO E FÁCIL</p><h2 id="price-modal-title">Alterar preço</h2></div><button type="button" class="round-close" data-close aria-label="Fechar">×</button></div>
+      <div class="modal-scroll"><div class="quick-product" id="quick-product"></div><label class="field"><span>Qual é o novo preço? <em>*</em></span><div class="money-field"><span>R$</span><input id="quick-price" type="text" inputmode="decimal" placeholder="12,00" autocomplete="off" required></div></label><p id="price-error" class="form-error" role="alert" hidden></p></div>
+      <div class="modal-actions"><button type="button" class="secondary-button" data-close>Cancelar</button><button type="submit" class="save-button">Salvar novo preço</button></div>
+    </form>
+  </dialog>
+  <dialog class="modal" id="editor-modal" aria-labelledby="editor-title">
+    <form class="editor-form" id="editor-form" novalidate>
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-heading"><div><p class="mini-label">CUIDANDO DO CARDÁPIO</p><h2 id="editor-title">Editar produto</h2></div><button type="button" class="round-close" data-close aria-label="Fechar janela">×</button></div>
+      <div class="modal-scroll">
+        <label class="field"><span>Nome do produto <em>*</em></span><input id="field-name" type="text" maxlength="70" placeholder="Ex.: Brigadeiro de colher" required></label>
+        <label class="field"><span>Preço (R$) <em>*</em></span><div class="money-field"><span>R$</span><input id="field-price" inputmode="decimal" type="text" placeholder="12,00" required></div></label>
+        <label class="field"><span>Categoria</span><select id="field-category"><option>Sobremesas</option><option>Estações</option><option>Artelato</option><option>Outros</option></select></label>
+        <label class="field"><span>Descrição (opcional)</span><textarea id="field-description" rows="2" maxlength="240" placeholder="Uma frase sobre esse doce..."></textarea></label>
+        <div class="field"><span>Foto do produto</span><div class="image-uploader"><div class="image-preview" id="image-preview">🍰</div><div><label for="field-file" class="upload-button">Escolher foto</label><input type="file" id="field-file" accept="image/png,image/jpeg,image/webp" hidden><p class="small-muted">Pode escolher uma foto do celular.</p></div></div></div>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="modal-actions"><button type="button" class="secondary-button" data-close>Cancelar</button><button type="submit" class="save-button">Salvar produto</button></div>
+    </form>
+  </dialog>
+  <dialog class="modal confirm-modal" id="confirm-modal" aria-labelledby="confirm-title"><div class="confirm-wrap"><div class="modal-handle" aria-hidden="true"></div><span class="confirm-emoji" aria-hidden="true">🗑️</span><h2 id="confirm-title">Excluir este produto?</h2><p id="confirm-message">Essa alteração pode ser desfeita reiniciando a demonstração.</p><div class="confirm-actions"><button class="secondary-button" id="confirm-cancel" type="button">Não, voltar</button><button class="danger-button" id="confirm-delete" type="button">Sim, excluir</button></div></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
