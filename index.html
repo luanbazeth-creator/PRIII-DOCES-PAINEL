@@ -5,19 +5,34 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#fbf1f3">
   <meta name="description" content="Demonstração do painel da PRII DOCES para gerenciar produtos, preços e disponibilidade.">
-  <title>Painel da Pri • PRII DOCES (demonstração)</title>
-  <link rel="stylesheet" href="css/painel.css?v=1">
+  <title>Painel da Pri • PRII DOCES</title>
+  <link rel="stylesheet" href="css/painel.css?v=2">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.10/dist/umd/supabase.min.js" defer></script>
+  <script src="js/supabase-config.js" defer></script>
   <script src="js/produtos-iniciais.js" defer></script>
-  <script src="js/painel.js?v=1" defer></script>
+  <script src="js/painel.js?v=2" defer></script>
 </head>
 <body>
-  <div class="app-shell" id="inicio">
+  <section id="access-screen" class="access-screen" aria-label="Acesso ao painel">
+  <div class="access-card">
+    <img src="assets/logo-prii-doces.png" alt="PRII DOCES" width="110">
+    <h1>Painel da Pri 💗</h1>
+    <p id="access-info">Entre com seu e-mail e senha para cuidar do cardápio.</p>
+    <form id="login-form"><label>E-mail<input id="login-email" type="email" required autocomplete="username"></label>
+      <label>Senha<input id="login-password" type="password" minlength="6" required autocomplete="current-password"></label>
+      <button type="submit" class="primary-action" id="login-button">Entrar</button></form>
+    <form id="recover-form" hidden><label>Nova senha<input id="new-password" type="password" minlength="8" required autocomplete="new-password"></label><button type="submit" class="primary-action">Salvar nova senha</button></form>
+    <button type="button" id="forgot-password" class="link-button">Criar ou recuperar minha senha</button>
+    <p id="access-error" role="alert" class="access-error" hidden></p>
+  </div>
+</section>
+  <div class="app-shell" id="inicio" hidden>
     <header class="topbar">
       <a class="identity" href="#inicio" aria-label="Início do painel PRII DOCES">
         <span class="identity-logo"><img src="assets/logo-prii-doces.png" alt="Logo PRII DOCES"></span>
         <span class="identity-copy"><strong>PRII DOCES</strong><small>Área da confeiteira</small></span>
       </a>
-      <span class="demo-pill"><span class="demo-dot"></span> Demonstração</span>
+      <button type="button" id="logout-btn" class="demo-pill" hidden>Sair da conta</button>
     </header>
 
     <main class="page-body">
@@ -34,10 +49,7 @@
         </div>
       </section>
 
-      <div class="demo-info" role="note">
-        <span class="info-icon" aria-hidden="true">i</span>
-        <span><strong>Versão de teste:</strong> você pode mexer à vontade. As alterações ficam somente neste navegador e <strong>não mudam o site dos clientes</strong>.</span>
-      </div>
+      <div class="demo-info" role="note"><span class="info-icon" aria-hidden="true">i</span><span><strong>Conectado ao Supabase:</strong> as alterações são salvas no banco. A ligação com o cardápio público será feita depois.</span></div>
 
       <div class="dashboard-grid">
         <aside class="side-column" aria-label="Resumo da loja">
@@ -49,7 +61,7 @@
             <div class="shop-state" id="shop-state"><span class="state-dot"></span><span id="shop-state-text">Aberta para pedidos</span></div>
             <p class="shop-help" id="shop-help">Seus clientes podem fazer pedidos normalmente.</p>
             <button type="button" class="shop-toggle" id="shop-toggle">Fechar loja</button>
-            <p class="small-muted">Essa opção é apenas uma simulação por enquanto.</p>
+            <p class="small-muted">A situação da loja é salva no Supabase.</p>
           </section>
 
           <section class="numbers-card" aria-label="Resumo de produtos">
@@ -84,18 +96,18 @@
         <div class="help-steps">
           <div><span>1</span><p><strong>Escolha um doce</strong><small>Encontre pelo nome ou pela foto.</small></p></div>
           <div><span>2</span><p><strong>Clique em editar</strong><small>Troque o preço, o nome ou a foto.</small></p></div>
-          <div><span>3</span><p><strong>Salve e pronto!</strong><small>Depois de conectar o Firebase, o site dos clientes será atualizado.</small></p></div>
+          <div><span>3</span><p><strong>Salve e pronto!</strong><small>As mudanças são salvas no Supabase. A conexão com o cardápio público será a próxima etapa.</small></p></div>
         </div>
-        <details class="advanced-tools"><summary>Opções de teste <span aria-hidden="true">⌄</span></summary>
-          <p>Essas opções são só para experimentar ou guardar uma cópia do que você cadastrou nesta demonstração.</p>
-          <div class="advanced-buttons"><button type="button" id="export-json">Baixar meus produtos de teste</button><button type="button" id="reset-demo">Voltar aos produtos originais</button></div>
+        <details class="advanced-tools"><summary>Cópia de segurança <span aria-hidden="true">⌄</span></summary>
+          <p>Baixe uma cópia dos produtos cadastrados.</p>
+          <div class="advanced-buttons"><button type="button" id="export-json">Baixar meus produtos de teste</button></div>
         </details>
       </section>
-      <footer class="footer">Feito para a PRII DOCES <span aria-hidden="true">♥</span> <span>•</span> Painel de demonstração</footer>
+      <footer class="footer">Feito para a PRII DOCES <span aria-hidden="true">♥</span> <span>•</span> Painel conectado ao Supabase</footer>
     </main>
   </div>
 
-  <nav class="mobile-nav" aria-label="Navegação do painel">
+  <nav class="mobile-nav" aria-label="Navegação do painel" hidden>
     <a href="#inicio" data-nav="inicio" class="current"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></a>
     <a href="#produtos" data-nav="produtos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 5V3M15 5V3"/></svg><span>Produtos</span></a>
     <a href="#ajuda" data-nav="ajuda"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9.6a2.6 2.6 0 1 1 3.6 2.5c-1.2.5-1.3 1.2-1.3 2.1M12 17.5v.2"/></svg><span>Ajuda</span></a>
@@ -124,7 +136,7 @@
       <div class="modal-actions"><button type="button" class="secondary-button" data-close>Cancelar</button><button type="submit" class="save-button">Salvar produto</button></div>
     </form>
   </dialog>
-  <dialog class="modal confirm-modal" id="confirm-modal" aria-labelledby="confirm-title"><div class="confirm-wrap"><div class="modal-handle" aria-hidden="true"></div><span class="confirm-emoji" aria-hidden="true">🗑️</span><h2 id="confirm-title">Excluir este produto?</h2><p id="confirm-message">Essa alteração pode ser desfeita reiniciando a demonstração.</p><div class="confirm-actions"><button class="secondary-button" id="confirm-cancel" type="button">Não, voltar</button><button class="danger-button" id="confirm-delete" type="button">Sim, excluir</button></div></div></dialog>
+  <dialog class="modal confirm-modal" id="confirm-modal" aria-labelledby="confirm-title"><div class="confirm-wrap"><div class="modal-handle" aria-hidden="true"></div><span class="confirm-emoji" aria-hidden="true">🗑️</span><h2 id="confirm-title">Excluir este produto?</h2><p id="confirm-message">Essa alteração não pode ser desfeita automaticamente.</p><div class="confirm-actions"><button class="secondary-button" id="confirm-cancel" type="button">Não, voltar</button><button class="danger-button" id="confirm-delete" type="button">Sim, excluir</button></div></div></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

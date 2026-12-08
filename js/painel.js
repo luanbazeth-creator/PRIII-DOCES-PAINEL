@@ -1,13 +1,9 @@
-/*
-  PRII DOCES — Painel separado (DEMONSTRAÇÃO).
-  ATENÇÃO: dados guardados SOMENTE no localStorage do navegador.
-  Não usa Firebase, não faz login, não publica preços para o cardápio real.
-  A futura integração deverá substituir loadState()/persist() por Firebase
-  Authentication + Firestore com regras de acesso por usuário autorizado.
-*/
+/* PRII DOCES — Painel com autenticação Supabase e RLS no banco. */
 (() => {
   'use strict';
-  const STORAGE_KEY = 'prii-doces-painel-demo-v1';
+  const cfg = window.PRII_SUPABASE || {};
+  const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(cfg.url || '') && /^sb_publishable_[\w-]+$/.test(cfg.publishableKey || '');
+  const api = configured && window.supabase ? window.supabase.createClient(cfg.url, cfg.publishableKey, {auth:{detectSessionInUrl:true}}) : null;
   const defaults = (window.PRII_PRODUTOS_INICIAIS || []).map(p => ({...p}));
   const $ = (selector) => document.querySelector(selector);
   const money = (number) => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(number);
@@ -29,16 +25,15 @@
   const imageHTML = (product, className) => srcSafe(product.image)
     ? `<img class="${className}" src="${srcSafe(product.image)}" alt="" loading="lazy" onerror="this.style.display='none'">`
     : `<div class="${className} product-placeholder" aria-hidden="true">🍰</div>`;
-  const initial = () => ({products:defaults.map(p=>({...p})),storeOpen:true});
-  function loadState() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (!saved || !Array.isArray(saved.products) || typeof saved.storeOpen !== 'boolean') return initial();
-      const items = saved.products.filter(p=>p && typeof p.id==='string' && typeof p.name==='string' && p.name.length <= 70 && Number.isFinite(p.price) && p.price >= 0 && p.price<=99999.99).slice(0,300);
-      return {products:items, storeOpen:saved.storeOpen};
-    } catch(err) { return initial(); }
+  let state = {products:[], storeOpen:true};
+  let saving = false;
+  let isAdmin = false;
+  async function refresh() {
+    const {data,error} = await api.from('painel_catalogo').select('produtos,loja_aberta').eq('id',1).single();
+    if (error) throw error;
+    state = {products:Array.isArray(data.produtos)?data.produtos:[],storeOpen:data.loja_aberta};
+    render();
   }
-  let state = loadState();
   let activeFilter = 'Todos';
   let editId = null;
   let quickId = null;
@@ -54,23 +49,25 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(()=>toast.classList.remove('visible'),3600);
   }
-  function commit(next, success) {
+  async function commit(next, success) {
+    if (saving || !isAdmin) { notify('Aguarde ou entre com uma conta autorizada.'); return false; }
+    saving=true;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      state = next;
-      render();
-      if (success) notify(success);
+      const {data,error} = await api.from('painel_catalogo')
+        .update({produtos:next.products,loja_aberta:next.storeOpen})
+        .eq('id',1).select('id');
+      if (error) throw error;
+      if (!data?.length) throw Error('Sua conta não tem permissão para salvar.');
+      state=next; render(); notify(success || 'Alteração salva no Supabase!');
       return true;
-    } catch(error) {
-      notify('Não foi possível guardar os dados neste navegador. Tente uma foto menor.');
-      return false;
-    }
+    } catch(error) { notify('Não foi possível salvar: '+(error.message || 'verifique a conexão.'));return false; }
+    finally {saving=false;}
   }
   function find(id) { return state.products.find(p=>p.id===id); }
   function renderShop() {
     $('#shop-state-text').textContent = state.storeOpen ? 'Aberta para pedidos' : 'Fechada para pedidos';
     $('#shop-state').classList.toggle('is-closed',!state.storeOpen);
-    $('#shop-help').textContent = state.storeOpen ? 'Seus clientes podem fazer pedidos normalmente.' : 'No futuro, o cardápio avisará que a loja está fechada.';
+    $('#shop-help').textContent = state.storeOpen ? 'Seus clientes podem fazer pedidos normalmente.' : 'Loja fechada no banco de dados.';
     $('#shop-toggle').textContent = state.storeOpen ? 'Fechar loja' : 'Abrir loja';
     $('#count-all').textContent = state.products.length;
     $('#count-available').textContent = state.products.filter(p=>!p.soldOut && !p.hidden).length;
@@ -138,14 +135,14 @@
     if (deleteButton) deleteButton.hidden = !id;
     showModal($('#editor-modal'));
   }
-  function setSoldout(id) {
+  async function setSoldout(id) {
     const products=state.products.map(p=>p.id===id?{...p,soldOut:!p.soldOut}:p);
-    commit({...state,products},find(id)?.soldOut?'Produto disponível novamente!':'Produto marcado como esgotado!');
+    await commit({...state,products},find(id)?.soldOut?'Produto disponível novamente!':'Produto marcado como esgotado!');
   }
   function askDelete(id) {
     const product=find(id); if(!product)return;
     deletingId=id;
-    $('#confirm-message').textContent=`Você quer excluir “${product.name}” do seu cadastro de teste?`;
+    $('#confirm-message').textContent=`Você quer excluir “${product.name}” do cadastro?`;
     showModal($('#confirm-modal'));
   }
   function readImage(file) {
@@ -174,36 +171,33 @@
       reader.readAsDataURL(file);
     });
   }
-  document.addEventListener('click',(event)=>{
+  document.addEventListener('click',async(event)=>{
     const button=event.target.closest('button');
     if(!button) return;
     if(button.hasAttribute('data-close')) {closeModal(button.closest('dialog'));return;}
     if(button.id==='btn-new-top'||button.id==='btn-new-inline'){newOrEdit(null);return;}
     if(button.id==='clear-filters'){activeFilter='Todos';$('#search-input').value='';document.querySelectorAll('.filter').forEach(n=>n.classList.toggle('active',n.dataset.filter===activeFilter));render();return;}
     if(button.classList.contains('filter')){activeFilter=button.dataset.filter;document.querySelectorAll('.filter').forEach(n=>n.classList.toggle('active',n===button));renderProducts();return;}
-    if(button.id==='shop-toggle'){commit({...state,storeOpen:!state.storeOpen},state.storeOpen?'Loja fechada na demonstração.':'Loja aberta na demonstração.');return;}
+    if(button.id==='shop-toggle'){await commit({...state,storeOpen:!state.storeOpen},state.storeOpen?'Loja fechada no Supabase.':'Loja aberta no Supabase.');return;}
     const action=button.dataset.action,id=button.dataset.id;
     if(action==='price') quickEdit(id);
     if(action==='edit') newOrEdit(id);
     if(action==='soldout')setSoldout(id);
     if(action==='delete')askDelete(id);
-    if(button.id==='reset-demo') {
-      if(window.confirm('Voltar à lista original? Isso apaga suas alterações de teste neste navegador.')) commit(initial(),'Demonstração reiniciada!');
-    }
     if(button.id==='export-json') {
       const data=JSON.stringify(state,null,2),blob=new Blob([data],{type:'application/json'});
       const url=URL.createObjectURL(blob),a=document.createElement('a');
-      a.href=url;a.download='prii-doces-produtos-demo.json';document.body.appendChild(a);a.click();a.remove();
+      a.href=url;a.download='prii-doces-produtos-backup.json';document.body.appendChild(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),500);
       notify('Cópia dos produtos salva!');
     }
   });
   $('#search-input').addEventListener('input',renderProducts);
-  $('#price-form').addEventListener('submit',event=>{
+  $('#price-form').addEventListener('submit',async event=>{
     event.preventDefault(); const price=num($('#quick-price').value);
     if(!Number.isFinite(price)){showError('#price-error','Digite um preço válido, como 12,00.');return;}
     const products=state.products.map(p=>p.id===quickId?{...p,price}:p);
-    if(commit({...state,products},'Preço salvo nesta demonstração!'))closeModal($('#price-modal'));
+    if(await commit({...state,products},'Preço salvo no Supabase!'))closeModal($('#price-modal'));
   });
   $('#field-file').addEventListener('change',async(event)=>{
     const file=event.target.files?.[0];
@@ -214,20 +208,20 @@
       $('#image-preview').innerHTML=`<img alt="Prévia da foto" src="${pendingImage}">`;
     } catch(error){showError('#form-error',error.message||'Foto inválida.');event.target.value='';}
   });
-  $('#editor-form').addEventListener('submit',event=>{
+  $('#editor-form').addEventListener('submit',async event=>{
     event.preventDefault();
     const name=$('#field-name').value.trim(),price=num($('#field-price').value);
     if(!name || name.length>70){showError('#form-error','Digite o nome do produto.');$('#field-name').focus();return;}
     if(!Number.isFinite(price)){showError('#form-error','Digite um preço válido, como 12,00.');$('#field-price').focus();return;}
     const product={id:editId || `novo-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,name,showName:true,category:$('#field-category').value||'Outros',price,description:$('#field-description').value.trim(),image:srcSafe(pendingImage),soldOut:editId?!!find(editId)?.soldOut:false,hidden:editId?!!find(editId)?.hidden:false};
     const products=editId?state.products.map(p=>p.id===editId?product:p):[product,...state.products];
-    if(commit({...state,products},editId?'Produto atualizado nesta demonstração!':'Novo produto cadastrado nesta demonstração!')) closeModal($('#editor-modal'));
+    if(await commit({...state,products},editId?'Produto atualizado no Supabase!':'Novo produto cadastrado no Supabase!')) closeModal($('#editor-modal'));
   });
   $('#confirm-cancel').addEventListener('click',()=>closeModal($('#confirm-modal')));
-  $('#confirm-delete').addEventListener('click',()=>{
+  $('#confirm-delete').addEventListener('click',async()=>{
     if(!deletingId)return;
     const products=state.products.filter(p=>p.id!==deletingId);
-    if(commit({...state,products},'Produto excluído da demonstração.'))closeModal($('#confirm-modal'));
+    if(await commit({...state,products},'Produto excluído do Supabase.'))closeModal($('#confirm-modal'));
     deletingId=null;
   });
   for(const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click',event=>{
@@ -247,5 +241,47 @@
     askDelete(id);
   });
   $('#form-error').after(deleteButton);
-  render();
+  const errorBox=$('#access-error');
+  function accessError(msg) {errorBox.textContent=msg||'';errorBox.hidden=!msg;}
+  function accessInfo(msg) {$('#access-info').textContent=msg;}
+  async function authorize() {
+    if (!api) {accessInfo('Falta configurar a URL e a chave publicável no arquivo js/supabase-config.js.');return;}
+    const {data:{user}}=await api.auth.getUser();
+    if(!user) {$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;$('#logout-btn').hidden=true;return;}
+    const {data,error}=await api.from('painel_administradores').select('usuario_id').eq('usuario_id',user.id).maybeSingle();
+    isAdmin=!!data && !error;
+    if (!isAdmin){accessInfo('Esta conta não está autorizada a editar os produtos. Peça ao responsável que libere seu usuário no Supabase.');$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;return;}
+    try{await refresh();$('#access-screen').hidden=true;$('#inicio').hidden=false;$('.mobile-nav').hidden=false;$('#logout-btn').hidden=false;}
+    catch(e){accessInfo('Não foi possível carregar os produtos. Confira a configuração do banco.');accessError(e.message);}
+  }
+  $('#login-form').addEventListener('submit',async e=>{
+    e.preventDefault();accessError('');
+    if (!api) {accessError('Configure o Supabase antes de entrar.');return;}
+    const email=$('#login-email').value.trim(),password=$('#login-password').value;
+    const {error}=await api.auth.signInWithPassword({email,password});
+    if(error) {accessError('Não foi possível entrar: '+error.message);return;}
+    await authorize();
+  });
+  $('#forgot-password').addEventListener('click',async()=>{
+    if(!api){accessError('Configure o Supabase antes de recuperar a senha.');return;}
+    const email=$('#login-email').value.trim();
+    if(!email){accessError('Digite seu e-mail primeiro.');return;}
+    const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+    if(error){accessError('Não foi possível enviar: '+error.message);return;}
+    accessError('');accessInfo('Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.');
+  });
+  $('#recover-form').addEventListener('submit',async e=>{
+    e.preventDefault();accessError('');
+    const password=$('#new-password').value;
+    const {error}=await api.auth.updateUser({password});
+    if(error){accessError('Erro ao definir senha: '+error.message);return;}
+    $('#recover-form').hidden=true;$('#login-form').hidden=false;
+    accessInfo('Senha atualizada! Você já pode entrar no painel.');
+    await api.auth.signOut();
+  });
+  $('#logout-btn').addEventListener('click',async()=>{await api.auth.signOut();isAdmin=false;$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;$('#logout-btn').hidden=true;accessInfo('Entre com seu e-mail e senha para cuidar do cardápio.');});
+  if(api){api.auth.onAuthStateChange((event)=>{
+    if(event==='PASSWORD_RECOVERY') {$('#recover-form').hidden=false;$('#login-form').hidden=true;accessInfo('Crie uma nova senha para sua conta.');$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;}
+  });
+  authorize();} else accessInfo('Para ativar o painel, preencha a URL e a chave publicável em js/supabase-config.js.');
 })();
