@@ -241,47 +241,121 @@
     askDelete(id);
   });
   $('#form-error').after(deleteButton);
+  // Autenticação e recuperação: não mostrar o painel enquanto um link está sendo processado.
   const errorBox=$('#access-error');
+  const $login=$('#login-form'), $recover=$('#recover-form');
+  const $forgot=$('#forgot-password');
+  const query=new URLSearchParams(location.search);
+  const hash=new URLSearchParams(location.hash.replace(/^#/,''));
+  const recoveryLink = query.get('recovery')==='1' || query.get('type')==='recovery' || hash.get('type')==='recovery';
+  let recoveryMode = recoveryLink;
+  let recoveryReady = false;
   function accessError(msg) {errorBox.textContent=msg||'';errorBox.hidden=!msg;}
   function accessInfo(msg) {$('#access-info').textContent=msg;}
-  async function authorize() {
-    if (!api) {accessInfo('Falta configurar a URL e a chave publicável no arquivo js/supabase-config.js.');return;}
-    const {data:{user}}=await api.auth.getUser();
-    if(!user) {$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;$('#logout-btn').hidden=true;return;}
-    const {data,error}=await api.from('painel_administradores').select('usuario_id').eq('usuario_id',user.id).maybeSingle();
-    isAdmin=!!data && !error;
-    if (!isAdmin){accessInfo('Esta conta não está autorizada a editar os produtos. Peça ao responsável que libere seu usuário no Supabase.');$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;return;}
-    try{await refresh();$('#access-screen').hidden=true;$('#inicio').hidden=false;$('.mobile-nav').hidden=false;$('#logout-btn').hidden=false;}
-    catch(e){accessInfo('Não foi possível carregar os produtos. Confira a configuração do banco.');accessError(e.message);}
+  function showAccess() {
+    $('#access-screen').hidden=false;$('#inicio').hidden=true;
+    $('.mobile-nav').hidden=true;$('#logout-btn').hidden=true;
   }
-  $('#login-form').addEventListener('submit',async e=>{
+  function showRecovery() {
+    recoveryMode=true;showAccess();$login.hidden=true;$recover.hidden=false;
+    $forgot.hidden=true;
+    accessInfo('Defina uma nova senha para entrar no painel.');
+  }
+  function showLogin(message) {
+    recoveryMode=false;recoveryReady=false;showAccess();
+    $login.hidden=false;$recover.hidden=true;$forgot.hidden=false;
+    accessInfo(message || 'Entre com seu e-mail e senha para cuidar do cardápio.');
+  }
+  async function authorize() {
+    if (!api) {showLogin('Falta configurar a URL e a chave publicável em js/supabase-config.js.');return;}
+    // O evento de recuperação pode chegar depois de getSession; nunca abrir painel nesse meio tempo.
+    if (recoveryMode) return;
+    let user;
+    try {
+      const result=await api.auth.getUser();
+      if (result.error) throw result.error;
+      user=result.data?.user;
+    } catch(error) {showLogin('Não foi possível validar o acesso. Verifique a conexão.');accessError(error.message);return;}
+    if(recoveryMode)return;
+    if(!user) {showLogin();return;}
+    const {data,error}=await api.from('painel_administradores').select('usuario_id').eq('usuario_id',user.id).maybeSingle();
+    if(recoveryMode)return;
+    isAdmin=!!data && !error;
+    if(!isAdmin) {showLogin('Esta conta não está autorizada a editar os produtos. Peça ao responsável que libere o usuário no Supabase.');return;}
+    try {
+      await refresh();
+      if(recoveryMode)return;
+      $('#access-screen').hidden=true;$('#inicio').hidden=false;
+      $('.mobile-nav').hidden=false;$('#logout-btn').hidden=false;
+    } catch(e) {showAccess();accessInfo('Não foi possível carregar os produtos. Confira o banco e as permissões.');accessError(e.message);}
+  }
+  $login.addEventListener('submit',async e=>{
     e.preventDefault();accessError('');
-    if (!api) {accessError('Configure o Supabase antes de entrar.');return;}
-    const email=$('#login-email').value.trim(),password=$('#login-password').value;
-    const {error}=await api.auth.signInWithPassword({email,password});
-    if(error) {accessError('Não foi possível entrar: '+error.message);return;}
-    await authorize();
+    if(!api){accessError('Configure o Supabase antes de entrar.');return;}
+    const button=$('#login-button');button.disabled=true;
+    try {
+      const {error}=await api.auth.signInWithPassword({email:$('#login-email').value.trim(),password:$('#login-password').value});
+      if(error)throw error;
+      await authorize();
+    }catch(error){accessError('Não foi possível entrar: '+error.message);}
+    finally{button.disabled=false;}
   });
-  $('#forgot-password').addEventListener('click',async()=>{
+  $forgot.addEventListener('click',async()=>{
+    accessError('');
     if(!api){accessError('Configure o Supabase antes de recuperar a senha.');return;}
     const email=$('#login-email').value.trim();
     if(!email){accessError('Digite seu e-mail primeiro.');return;}
-    const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
-    if(error){accessError('Não foi possível enviar: '+error.message);return;}
-    accessError('');accessInfo('Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.');
+    $forgot.disabled=true;
+    try {
+      // Marcador permite reconhecer o retorno mesmo se o evento de auth ocorrer antes de carregar o JS.
+      const redirectTo=location.origin+location.pathname+'?recovery=1';
+      const {error}=await api.auth.resetPasswordForEmail(email,{redirectTo});
+      if(error)throw error;
+      accessInfo('Se a conta existir, enviaremos um link. Abra o e-mail mais recente para criar sua nova senha.');
+    }catch(error){accessError('Não foi possível enviar o link: '+error.message);}
+    finally{$forgot.disabled=false;}
   });
-  $('#recover-form').addEventListener('submit',async e=>{
+  $recover.addEventListener('submit',async e=>{
     e.preventDefault();accessError('');
-    const password=$('#new-password').value;
-    const {error}=await api.auth.updateUser({password});
-    if(error){accessError('Erro ao definir senha: '+error.message);return;}
-    $('#recover-form').hidden=true;$('#login-form').hidden=false;
-    accessInfo('Senha atualizada! Você já pode entrar no painel.');
-    await api.auth.signOut();
+    if(!api){accessError('Supabase não configurado.');return;}
+    if(!recoveryReady){accessError('O link ainda não foi validado ou expirou. Solicite outro link de recuperação.');return;}
+    const password=$('#new-password').value, confirmation=$('#confirm-password').value;
+    if(password.length<8){accessError('Use uma senha com pelo menos 8 caracteres.');return;}
+    if(password!==confirmation){accessError('As duas senhas estão diferentes.');return;}
+    const button=$recover.querySelector('button[type="submit"]');button.disabled=true;
+    try {
+      const {error}=await api.auth.updateUser({password});
+      if(error)throw error;
+      await api.auth.signOut();
+      history.replaceState(null,'',location.pathname);
+      $('#new-password').value='';$('#confirm-password').value='';
+      showLogin('Senha atualizada! Entre com seu e-mail e sua nova senha.');
+    }catch(error){accessError('Erro ao atualizar senha: '+error.message);}
+    finally{button.disabled=false;}
   });
-  $('#logout-btn').addEventListener('click',async()=>{await api.auth.signOut();isAdmin=false;$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;$('#logout-btn').hidden=true;accessInfo('Entre com seu e-mail e senha para cuidar do cardápio.');});
-  if(api){api.auth.onAuthStateChange((event)=>{
-    if(event==='PASSWORD_RECOVERY') {$('#recover-form').hidden=false;$('#login-form').hidden=true;accessInfo('Crie uma nova senha para sua conta.');$('#access-screen').hidden=false;$('#inicio').hidden=true;$('.mobile-nav').hidden=true;}
+  $('#logout-btn').addEventListener('click',async()=>{
+    if(api)await api.auth.signOut();
+    isAdmin=false;showLogin();
   });
-  authorize();} else accessInfo('Para ativar o painel, preencha a URL e a chave publicável em js/supabase-config.js.');
+  if(api){
+    api.auth.onAuthStateChange((event,session)=>{
+      if(event==='PASSWORD_RECOVERY'){
+        recoveryReady=!!session;
+        showRecovery();
+        if(!session)accessError('Link de recuperação inválido ou expirado. Solicite um novo.');
+      }
+    });
+    // Aguarde o Supabase processar os parâmetros de retorno do e-mail.
+    (async()=>{
+      try {
+        const {data,error}=await api.auth.getSession();
+        if(error)throw error;
+        if(recoveryMode){
+          showRecovery();
+          recoveryReady=!!data.session;
+          if(!recoveryReady) accessError('O link expirou ou não foi validado. Volte ao login e solicite um novo e-mail.');
+        }else await authorize();
+      }catch(error){showLogin('Não foi possível validar o link. Solicite um novo e-mail de recuperação.');accessError(error.message);}
+    })();
+  }else showLogin('Para ativar o painel, preencha a URL e a chave publicável em js/supabase-config.js.');
 })();

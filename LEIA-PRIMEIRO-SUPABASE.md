@@ -19,3 +19,12 @@
 - O site público de clientes ainda usa seus dados antigos. Para sincronizar preços, a próxima etapa será adaptar o código desse site para ler `painel_catalogo` (por ID do produto), sem expor permissões de escrita.
 - Faça backup usando o botão **Baixar meus produtos** e/ou exportação no Supabase.
 - Não exclua tabelas antigas nem reutilize a conta do Supabase Dashboard como credencial de login do painel.
+
+
+## Atualização de recuperação de senha (v3)
+
+- Ao solicitar a recuperação pelo painel, o link retorna ao mesmo endereço com `?recovery=1`; a tela permite digitar e confirmar a nova senha.
+- Em **Supabase → Authentication → URL Configuration**, deixe o **Site URL** como `https://luanbazeth-creator.github.io/PRIII-DOCES-PAINEL/` e adicione às **Redirect URLs** o mesmo endereço e `https://luanbazeth-creator.github.io/PRIII-DOCES-PAINEL/**` (confirme o caminho real do repositório). O endereço precisa corresponder EXATAMENTE ao endereço publicado.
+- **Atenção:** este ZIP original enviado tinha os valores `COLE_AQUI...` em `js/supabase-config.js`. Preencha novamente a URL e a chave **publicável** do projeto antes de publicar. Nunca use service_role/secret.
+- Faça um novo pedido de recuperação no painel atualizado; links antigos podem apontar para a versão anterior. Não rode novamente o SQL de criação do banco para atualizar o site.
+- Os dados permanecem no Supabase, e o site público de pedidos ainda não é sincronizado com este painel.
